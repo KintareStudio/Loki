@@ -3,7 +3,7 @@
     <property environment="env"/>
     <property name="group" value="org.unmojang"/>
     <property name="artifact" value="Loki"/>
-    <property name="version" value="2.7.9"/>
+    <property name="version" value="2.7.10"/>
     <property name="asm.version" value="9.10.1"/>
     <property name="ivy.version" value="2.4.0"/>
 
@@ -254,6 +254,7 @@
         </jar>
 
         <available file="${java_home}/jre/lib/rt.jar" property="proguard.rtjar"/>
+        <available file="${java_home}/jre/lib/jce.jar" property="proguard.jcejar"/>
         <available file="${java_home}/lib/modules" property="proguard.jimage"/>
 
         <!-- Without platform classes ProGuard strips methods only the JDK calls -->
@@ -292,6 +293,8 @@
             <arg file="${temp.dir}/${artifact}-${version}-shrunk.jar"/>
             <arg value="-libraryjars" if:set="proguard.rtjar"/>
             <arg value="${java_home}/jre/lib/rt.jar" if:set="proguard.rtjar"/>
+            <arg value="-libraryjars" if:set="proguard.jcejar"/>
+            <arg value="${java_home}/jre/lib/jce.jar" if:set="proguard.jcejar"/>
             <arg value="-libraryjars" if:set="proguard.jimage"/>
             <arg value="${jdklibs.path}" if:set="proguard.jimage"/>
         </java>

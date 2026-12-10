@@ -8,6 +8,7 @@ import java.util.Map;
 final class ServiceOverrides {
     static String essentialWebSocket;
     static int essentialTurnPort = 3478;
+    static boolean essentialSignalingTurn;
 
     static final String[] SIGNALING_HOSTS = {
         "signaling-afd.franchise.minecraft-services.net",
@@ -78,6 +79,9 @@ final class ServiceOverrides {
             return;
         }
 
+        essentialSignalingTurn = true;
+        // The agent supplies authenticated candidates after requesting them over the WebSocket.
+        System.setProperty("essential.sps.turn_hosts", "127.0.0.1");
         if (turn == null || !turn.startsWith("turn:")) return;
         try {
             URI relay = new URI("turn://" + turn.substring("turn:".length()));
@@ -88,6 +92,7 @@ final class ServiceOverrides {
                     || (transport != null && !"transport=udp".equals(transport))) return;
             System.setProperty("essential.sps.turn_hosts", relay.getHost());
             essentialTurnPort = port == -1 ? 3478 : port;
+            essentialSignalingTurn = false;
         } catch (Exception ignored) {
             // Keep Essential's configured TURN servers if ALI has no usable override.
         }

@@ -2,6 +2,7 @@ package org.unmojang.loki;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.ByteBuffer;
 import java.util.*;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
@@ -81,12 +82,17 @@ public class ServiceOverridesTest {
    throw new AssertionError("advertised Essential WebSocket");
   if (!"relay.independent.test".equals(System.getProperty("essential.sps.turn_hosts"))
       || ServiceOverrides.essentialTurnPort != 3479) throw new AssertionError("advertised Essential TURN");
+  if (ServiceOverrides.essentialSignalingTurn) throw new AssertionError("explicit relay should use legacy TURN");
   urls.put("essential", "ws://insecure.test/v1");
   urls.put("essentialTurn", "turn:insecure.test:9999");
   ServiceOverrides.apply(urls);
   if (!"wss://essential.independent.test:8443/v1".equals(ServiceOverrides.essentialWebSocket)
       || ServiceOverrides.essentialTurnPort != 3479) throw new AssertionError("insecure Essential override");
   checkEssentialTransformations();
+  urls.put("essential", "wss://signaling-mode.example/v1");
+  urls.remove("essentialTurn");
+  ServiceOverrides.apply(urls);
+  if (!ServiceOverrides.essentialSignalingTurn) throw new AssertionError("TURN should come from Essential signaling");
   if (!"https://metadata-realms.test".equals(RequestInterceptor.YGGDRASIL_MAP.get("pc.realms.minecraft.net"))) throw new AssertionError("advertised Realm override");
   if (!"https://metadata-filtering.test/".equals(System.getProperty("Loki.filteringV1.authority"))) throw new AssertionError("advertised Filtering authority");
   System.setProperty("minecraft.api.services.host", "https://discovery.test/authlib-injector/minecraftservices/");
@@ -126,5 +132,22 @@ public class ServiceOverridesTest {
   List<?> turn = (List<?>) manager.getMethod("turnServers").invoke(instance);
   if (!new InetSocketAddress("127.0.0.1", 3479).equals(turn.get(0))) throw new AssertionError("active TURN port");
   if (manager.getMethod("stunServers").invoke(instance) != addresses) throw new AssertionError("STUN changed");
+
+  EssentialTransformer authenticated = new EssentialTransformer("wss://signaling-mode.example/v1", 3478, true);
+  String name = "gg.essential.network.connectionmanager.Connection";
+  ClassWriter bytecode = new ClassWriter(0);
+  new ClassReader(name).accept(bytecode, 0);
+  byte[] updated = authenticated.transform(loader, name.replace('.', '/'), null, null, bytecode.toByteArray());
+  Class<?> authenticatedConnection = new ClassLoader() {
+   Class<?> loadFixture() { return defineClass(name, updated, 0, updated.length); }
+  }.loadFixture();
+  Object socket = authenticatedConnection.getConstructor().newInstance();
+  authenticatedConnection.getMethod("onOpen", gg.essential.lib.websocket.handshake.ServerHandshake.class)
+      .invoke(socket, new Object[] {null});
+  org.unmojang.loki.hooks.EssentialTurn.prepare(UUID.randomUUID());
+  if (authenticatedConnection.getField("framesSent").getInt(socket) != 2) throw new AssertionError("TURN request hooks");
+  authenticatedConnection.getMethod("onMessage", ByteBuffer.class).invoke(socket, ByteBuffer.allocate(1));
+  if (authenticatedConnection.getField("framesReceived").getInt(socket) != 1) throw new AssertionError("native frames pass through");
+  authenticatedConnection.getMethod("close").invoke(socket);
  }
 }

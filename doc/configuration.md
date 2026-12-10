@@ -16,9 +16,12 @@ use the API server's telemetry attributes; it does not force telemetry when the 
   Without an advertised Signaling URL, both Minecraft Signaling discovery hosts use
   `/signaling` under the resolved Authlib-Injector URL.
   For Essential, `urlsRedefining.essential` selects a `wss://` endpoint on any host.
-  `urlsRedefining.essentialTurn` optionally selects the mod's UDP TURN relay using
-  `turn:host:port?transport=udp`. The official mod uses unauthenticated TURN, so use
-  a relay restricted to the intended clients.
+  When joining or hosting a world, Loki requests temporary UDP TURN credentials over
+  that WebSocket. Kintare Essential authorizes the player and uses Kintare Signaling to
+  issue the credentials. The relay does not need its own URL in ALI metadata.
+  `urlsRedefining.essentialTurn` can still select an explicit UDP relay using
+  `turn:host:port?transport=udp` for deployments using the original unauthenticated
+  TURN flow on a restricted network.
   If the agent has no URL argument, `Loki.url` can supply one instead:
   ```
   -DLoki.url=https://drasl.unmojang.org

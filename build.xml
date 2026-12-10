@@ -144,6 +144,10 @@
               jvm="${java_home}/bin/java">
             <classpath refid="test.classpath"/>
         </java>
+        <java classname="org.unmojang.loki.hooks.EssentialTurnTest" fork="true" failonerror="true"
+              jvm="${java_home}/bin/java">
+            <classpath refid="test.classpath"/>
+        </java>
         <java classname="RealmsURLTest" fork="true" failonerror="true"
               jvm="${java_home}/bin/java">
             <classpath refid="test.classpath"/>

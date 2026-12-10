@@ -43,6 +43,8 @@ public class Loki {
         RequestInterceptor.setURLFactory();
         inst.addTransformer(new YggdrasilURLTransformer()); // Transform Yggdrasil URL strings
         inst.addTransformer(new RealmsURLTransformer());
+        if (ServiceOverrides.essentialWebSocket != null)
+            inst.addTransformer(new EssentialTransformer(ServiceOverrides.essentialWebSocket, ServiceOverrides.essentialTurnPort));
         inst.addTransformer(new AppletParameterTransformer()); // Fetch mppass for classic multiplayer
         inst.addTransformer(new PlayerSafetyFilterTransformer());
         inst.addTransformer(new DiscoveryServiceTransformer()); // Feed authlib a crafted discovery doc. 26.3+

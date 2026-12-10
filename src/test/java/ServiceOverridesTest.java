@@ -1,7 +1,11 @@
 package org.unmojang.loki;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.util.*;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.unmojang.loki.transformers.EssentialTransformer;
 public class ServiceOverridesTest {
  private static void checkAgentRouting() throws Exception {
   HttpServer provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -65,11 +69,24 @@ public class ServiceOverridesTest {
   urls.put("realms", "file:///private"); urls.put("filtering", "http://filtering.test");
   if (ServiceOverrides.apply(urls).containsKey("pc.realms.minecraft.net")) throw new AssertionError("invalid URL");
   if (!"https://filtering.test/".equals(System.getProperty("Loki.filteringV1.authority"))) throw new AssertionError("insecure authority");
-  String document = "{\"meta\":{\"serverName\":\"Example\"},\"urlsRedefining\":{\"realms\":\"https://metadata-realms.test\",\"filtering\":\"https://metadata-filtering.test\"}}";
+  String document = "{\"meta\":{\"serverName\":\"Example\"},\"urlsRedefining\":{"
+      + "\"realms\":\"https://metadata-realms.test\",\"filtering\":\"https://metadata-filtering.test\","
+      + "\"essential\":\"wss://essential.independent.test:8443/v1\","
+      + "\"essentialTurn\":\"turn:relay.independent.test:3479?transport=udp\"}}";
   System.setProperty("authlibinjector.yggdrasil.prefetched", java.util.Base64.getEncoder().encodeToString(document.getBytes("UTF-8")));
   java.lang.reflect.Method read = LokiUtil.class.getDeclaredMethod("initServerMetadata", String.class);
   read.setAccessible(true);
   read.invoke(null, "https://unreachable.invalid/authlib-injector");
+  if (!"wss://essential.independent.test:8443/v1".equals(ServiceOverrides.essentialWebSocket))
+   throw new AssertionError("advertised Essential WebSocket");
+  if (!"relay.independent.test".equals(System.getProperty("essential.sps.turn_hosts"))
+      || ServiceOverrides.essentialTurnPort != 3479) throw new AssertionError("advertised Essential TURN");
+  urls.put("essential", "ws://insecure.test/v1");
+  urls.put("essentialTurn", "turn:insecure.test:9999");
+  ServiceOverrides.apply(urls);
+  if (!"wss://essential.independent.test:8443/v1".equals(ServiceOverrides.essentialWebSocket)
+      || ServiceOverrides.essentialTurnPort != 3479) throw new AssertionError("insecure Essential override");
+  checkEssentialTransformations();
   if (!"https://metadata-realms.test".equals(RequestInterceptor.YGGDRASIL_MAP.get("pc.realms.minecraft.net"))) throw new AssertionError("advertised Realm override");
   if (!"https://metadata-filtering.test/".equals(System.getProperty("Loki.filteringV1.authority"))) throw new AssertionError("advertised Filtering authority");
   System.setProperty("minecraft.api.services.host", "https://discovery.test/authlib-injector/minecraftservices/");
@@ -84,5 +101,30 @@ public class ServiceOverridesTest {
   if (!"https://metadata-realms.test".equals(RequestInterceptor.YGGDRASIL_MAP.get("java.frontend.realms.minecraft-services.net"))) throw new AssertionError("Discovery changed Realms routing");
   if (!"https://metadata-filtering.test/".equals(System.getProperty("Loki.filteringV1.authority"))) throw new AssertionError("Discovery changed Filtering authority");
   System.out.println("Loki metadata and service override checks passed");
+ }
+
+ private static void checkEssentialTransformations() throws Exception {
+  EssentialTransformer transformer = new EssentialTransformer(
+      ServiceOverrides.essentialWebSocket, ServiceOverrides.essentialTurnPort);
+  class IsolatedLoader extends ClassLoader {
+   Class<?> loadFixture(String name) throws Exception {
+    ClassWriter writer = new ClassWriter(0);
+    new ClassReader(name).accept(writer, 0);
+    byte[] updated = transformer.transform(this, name.replace('.', '/'), null, null, writer.toByteArray());
+    if (updated == null) throw new AssertionError("Essential transform did not match " + name);
+    return defineClass(name, updated, 0, updated.length);
+   }
+  }
+  IsolatedLoader loader = new IsolatedLoader();
+  Class<?> connection = loader.loadFixture("gg.essential.network.connectionmanager.Connection");
+  URI uri = (URI) connection.getMethod("uri").invoke(null);
+  if (!ServiceOverrides.essentialWebSocket.equals(uri.toString())) throw new AssertionError("active WebSocket URI");
+
+  Class<?> manager = loader.loadFixture("gg.essential.ice.CandidateManager");
+  List<InetSocketAddress> addresses = Collections.singletonList(new InetSocketAddress("127.0.0.1", 3478));
+  Object instance = manager.getConstructor(List.class, List.class).newInstance(addresses, addresses);
+  List<?> turn = (List<?>) manager.getMethod("turnServers").invoke(instance);
+  if (!new InetSocketAddress("127.0.0.1", 3479).equals(turn.get(0))) throw new AssertionError("active TURN port");
+  if (manager.getMethod("stunServers").invoke(instance) != addresses) throw new AssertionError("STUN changed");
  }
 }

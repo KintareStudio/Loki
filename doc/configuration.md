@@ -15,6 +15,10 @@ use the API server's telemetry attributes; it does not force telemetry when the 
   Loki follows the selected server's `X-Authlib-Injector-Api-Location` header and metadata.
   Without an advertised Signaling URL, both Minecraft Signaling discovery hosts use
   `/signaling` under the resolved Authlib-Injector URL.
+  For Essential, `urlsRedefining.essential` selects a `wss://` endpoint on any host.
+  `urlsRedefining.essentialTurn` optionally selects the mod's UDP TURN relay using
+  `turn:host:port?transport=udp`. The official mod uses unauthenticated TURN, so use
+  a relay restricted to the intended clients.
   If the agent has no URL argument, `Loki.url` can supply one instead:
   ```
   -DLoki.url=https://drasl.unmojang.org

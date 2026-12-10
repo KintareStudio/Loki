@@ -1,10 +1,14 @@
 package org.unmojang.loki;
 
+import java.net.URI;
 import java.net.URL;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 final class ServiceOverrides {
+    static String essentialWebSocket;
+    static int essentialTurnPort = 3478;
+
     static final String[] SIGNALING_HOSTS = {
         "signaling-afd.franchise.minecraft-services.net",
         "signaling-afd.stage-6fd5f759.franchise.minecraft-services.net"
@@ -57,6 +61,35 @@ final class ServiceOverrides {
         }
         String filtering = address(overrides.get("filtering"), true);
         if (filtering != null) System.setProperty("Loki.filteringV1.authority", filtering + "/");
+        configureEssential(overrides.get("essential"), overrides.get("essentialTurn"));
         return aliases;
+    }
+
+    private static void configureEssential(String webSocket, String turn) {
+        if (webSocket == null || webSocket.length() == 0) return;
+        try {
+            URI endpoint = new URI(webSocket);
+            if (!"wss".equals(endpoint.getScheme()) || endpoint.getHost() == null
+                    || endpoint.getUserInfo() != null || endpoint.getRawQuery() != null
+                    || endpoint.getRawFragment() != null || endpoint.getPort() == 0
+                    || endpoint.getPort() > 65535) return;
+            essentialWebSocket = endpoint.toASCIIString();
+        } catch (Exception ignored) {
+            return;
+        }
+
+        if (turn == null || !turn.startsWith("turn:")) return;
+        try {
+            URI relay = new URI("turn://" + turn.substring("turn:".length()));
+            int port = relay.getPort();
+            String transport = relay.getRawQuery();
+            if (relay.getHost() == null || relay.getUserInfo() != null || relay.getRawFragment() != null
+                    || relay.getRawPath().length() != 0 || port == 0 || port > 65535
+                    || (transport != null && !"transport=udp".equals(transport))) return;
+            System.setProperty("essential.sps.turn_hosts", relay.getHost());
+            essentialTurnPort = port == -1 ? 3478 : port;
+        } catch (Exception ignored) {
+            // Keep Essential's configured TURN servers if ALI has no usable override.
+        }
     }
 }

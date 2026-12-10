@@ -355,7 +355,7 @@ public class LokiUtil {
             if (urls != null) {
                 Map<String, String> overrides = new HashMap<String, String>();
                 String[] names = {"api", "authserver", "sessionserver", "minecraftservices",
-                        "realms", "signaling", "filtering", "essential", "essentialTurn"};
+                        "realms", "signaling", "filtering", "essential", "essentialTurn", "skins"};
                 for (int i = 0; i < names.length; i++) overrides.put(names[i], urls.optString(names[i], ""));
                 for (Map.Entry<String, String> entry : ServiceOverrides.apply(overrides).entrySet())
                     RequestInterceptor.registerAliHost(entry.getKey(), entry.getValue());

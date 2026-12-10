@@ -7,6 +7,7 @@ import java.util.Map;
 
 final class ServiceOverrides {
     static String essentialWebSocket;
+    static String essentialTextures;
     static int essentialTurnPort = 3478;
     static boolean essentialSignalingTurn;
 
@@ -62,11 +63,11 @@ final class ServiceOverrides {
         }
         String filtering = address(overrides.get("filtering"), true);
         if (filtering != null) System.setProperty("Loki.filteringV1.authority", filtering + "/");
-        configureEssential(overrides.get("essential"), overrides.get("essentialTurn"));
+        configureEssential(overrides.get("essential"), overrides.get("essentialTurn"), overrides.get("skins"));
         return aliases;
     }
 
-    private static void configureEssential(String webSocket, String turn) {
+    private static void configureEssential(String webSocket, String turn, String textures) {
         if (webSocket == null || webSocket.length() == 0) return;
         try {
             URI endpoint = new URI(webSocket);
@@ -79,6 +80,7 @@ final class ServiceOverrides {
             return;
         }
 
+        essentialTextures = address(textures, false);
         essentialSignalingTurn = true;
         // The agent supplies authenticated candidates after requesting them over the WebSocket.
         System.setProperty("essential.sps.turn_hosts", "127.0.0.1");

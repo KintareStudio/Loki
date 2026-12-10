@@ -73,6 +73,7 @@ public class ServiceOverridesTest {
   String document = "{\"meta\":{\"serverName\":\"Example\"},\"urlsRedefining\":{"
       + "\"realms\":\"https://metadata-realms.test\",\"filtering\":\"https://metadata-filtering.test\","
       + "\"essential\":\"wss://essential.independent.test:8443/v1\","
+      + "\"skins\":\"https://textures.independent.test/assets/\","
       + "\"essentialTurn\":\"turn:relay.independent.test:3479?transport=udp\"}}";
   System.setProperty("authlibinjector.yggdrasil.prefetched", java.util.Base64.getEncoder().encodeToString(document.getBytes("UTF-8")));
   java.lang.reflect.Method read = LokiUtil.class.getDeclaredMethod("initServerMetadata", String.class);
@@ -80,6 +81,16 @@ public class ServiceOverridesTest {
   read.invoke(null, "https://unreachable.invalid/authlib-injector");
   if (!"wss://essential.independent.test:8443/v1".equals(ServiceOverrides.essentialWebSocket))
    throw new AssertionError("advertised Essential WebSocket");
+  String textureBase = "https://textures.independent.test/assets";
+  if (!textureBase.equals(ServiceOverrides.essentialTextures))
+   throw new AssertionError("advertised Essential textures");
+  if (!(textureBase + "/texture/" + new String(new char[58]).replace('\0', '0') + "abc123")
+      .equals(org.unmojang.loki.hooks.EssentialHooks.textureUrl(
+      "http://textures.minecraft.net/texture/abc123", textureBase)))
+   throw new AssertionError("texture hash and CDN override");
+  String cosmetic = "https://cosmetics.example.test/texture/abc123";
+  if (!cosmetic.equals(org.unmojang.loki.hooks.EssentialHooks.textureUrl(cosmetic, textureBase)))
+   throw new AssertionError("third-party asset must keep its original host");
   if (!"relay.independent.test".equals(System.getProperty("essential.sps.turn_hosts"))
       || ServiceOverrides.essentialTurnPort != 3479) throw new AssertionError("advertised Essential TURN");
   if (ServiceOverrides.essentialSignalingTurn) throw new AssertionError("explicit relay should use legacy TURN");

@@ -52,7 +52,9 @@ public class Hooks {
 
     private static final HttpUtil.ConnectionFactory ACCOUNT_API = new HttpUtil.ConnectionFactory() {
         public HttpURLConnection open(String pathSuffix) throws Exception {
-            String base = System.getProperty("minecraft.api.account.host", "https://api.mojang.com");
+            ProfileRedirect.awaitDiscovery(3000);
+            String base = ProfileRedirect.accountBase();
+            if (base == null) base = System.getProperty("minecraft.api.account.host", "https://api.mojang.com");
             return (HttpURLConnection) new URL(base + pathSuffix).openConnection();
         }
     };
@@ -86,32 +88,29 @@ public class Hooks {
 
     public static Object buildServicesKeySet(final ClassLoader cl) {
         try {
-            Class<?> keyInfoClass = Class.forName("com.mojang.authlib.services.ServicesKeyInfo", false, cl);
-            final Object keyInfo = Proxy.newProxyInstance(cl, new Class<?>[]{keyInfoClass},
-                    new InvocationHandler() {
-                        public Object invoke(Object proxy, Method method, Object[] args) {
-                            String name = method.getName();
-                            if ("validateProperty".equals(name)) return Boolean.TRUE;
-                            if ("signature".equals(name)) return servicesKeySignature();
-                            if ("keyBitCount".equals(name) || "signatureBitCount".equals(name)) return 4096;
-                            if ("hashCode".equals(name)) return System.identityHashCode(proxy);
-                            if ("equals".equals(name)) return proxy == args[0];
-                            if ("toString".equals(name)) return "LokiServicesKeyInfo";
-                            return null;
-                        }
-                    });
-            final List<Object> keys = Collections.singletonList(keyInfo);
-
+            final Class<?> keyInfoClass = Class.forName("com.mojang.authlib.services.ServicesKeyInfo", false, cl);
             Class<?> keySetClass = Class.forName("com.mojang.authlib.services.ServicesKeySet", false, cl);
+
             return Proxy.newProxyInstance(cl, new Class<?>[]{keySetClass},
                     new InvocationHandler() {
                         public Object invoke(Object proxy, Method method, Object[] args) {
                             String name = method.getName();
-                            if ("keys".equals(name)) return keys;
                             if ("hashCode".equals(name)) return System.identityHashCode(proxy);
                             if ("equals".equals(name)) return proxy == args[0];
                             if ("toString".equals(name)) return "LokiServicesKeySet";
-                            return Collections.emptyList();
+                            if (!"keys".equals(name)) return Collections.emptyList();
+
+                            String type = args != null && args.length != 0 ? keyTypeName(args[0]) : "";
+                            if (!ProfileKeys.enforcing()) {
+                                return Collections.singletonList(keyInfo(cl, keyInfoClass, type));
+                            }
+                            // Fail closed on a type this version of Loki does not know about,
+                            // rather than vouch for it with keys meant for something else
+                            if (!ProfileKeys.KEY_TYPE_PROPERTY.equals(type) && !ProfileKeys.KEY_TYPE_CERTIFICATE.equals(type)) {
+                                log.warn("Not answering for an unknown services key type: " + type);
+                                return Collections.emptyList();
+                            }
+                            return Collections.singletonList(keyInfo(cl, keyInfoClass, type));
                         }
                     });
         } catch (Exception e) {
@@ -119,14 +118,69 @@ public class Hooks {
         }
     }
 
-    private static Signature servicesKeySignature() {
-        // Dummy unless Loki.verify_signatures; null owner, as 26.3+ authlib bundles no Mojang key
-        return ProfileKeys.certificateSignature(null);
+
+    private static String keyTypeName(Object keyType) {
+        if (keyType instanceof Enum) return ((Enum<?>) keyType).name();
+        return String.valueOf(keyType);
     }
 
-    // thanks yushijinhun!
-    // https://github.com/yushijinhun/authlib-injector/blob/aff141877cccaec8c5ffe7a542efa139cc64bcde/src/main/java/moe/yushi/authlibinjector/transform/support/ConcatenateURLTransformUnit.java
-    // https://github.com/yushijinhun/authlib-injector/issues/126
+    /** A key info bound to one key type, which is what keeps the two kinds from vouching for each other. */
+    private static Object keyInfo(ClassLoader cl, Class<?> keyInfoClass, final String type) {
+        return Proxy.newProxyInstance(cl, new Class<?>[]{keyInfoClass},
+                new InvocationHandler() {
+                    public Object invoke(Object proxy, Method method, Object[] args) {
+                        String name = method.getName();
+                        if ("keyBitCount".equals(name) || "signatureBitCount".equals(name)) {
+                            return Integer.valueOf(ProfileKeys.keyBitCount(proxy, type));
+                        }
+                        if ("hashCode".equals(name)) return System.identityHashCode(proxy);
+                        if ("equals".equals(name)) return proxy == args[0];
+                        if ("toString".equals(name)) return "LokiServicesKeyInfo(" + type + ")";
+
+                        // Both of these already answer for the not-checking case themselves, and
+                        // both decide it when asked rather than when this proxy was built, since a
+                        // server can turn checking on partway through a session
+                        if ("validateProperty".equals(name)) {
+                            // A property is a property whichever list this info came from
+                            return Boolean.valueOf(ProfileKeys.isPropertyValid(proxy, args[0]));
+                        }
+                        if ("signature".equals(name)) {
+                            return ProfileKeys.signatureFor(proxy, type);
+                        }
+                        return null;
+                    }
+                });
+    }
+
+    public static boolean isAllowedTextureDomain(String url) {
+        String host;
+        try {
+            host = new URL(url).getHost().toLowerCase(Locale.ENGLISH);
+        } catch (MalformedURLException e) {
+            return false;
+        }
+        if (host.endsWith(".minecraft.net") || host.endsWith(".mojang.com")) return true;
+        String domains = System.getProperty(ProfileRedirect.PROP_TEXTURE_DOMAINS, "");
+        if (domains.length() == 0) return true;
+        for (String domain : domains.split(",")) {
+            if (domain.length() == 0) continue;
+            String suffix = domain.toLowerCase(Locale.ENGLISH);
+            if (suffix.matches("\\*+")) return true;
+            if (suffix.startsWith("*.")) suffix = suffix.substring(1);
+            if (suffix.startsWith(".") ? host.endsWith(suffix)
+                    : host.equals(suffix) || host.endsWith("." + suffix)) return true;
+        }
+        return false;
+    }
+
+    static void clearProfileCaches() {
+        nameToUUIDCache.clear();
+        uuidToTexturesCache.clear();
+        negativeLookupCache.clear();
+        pendingLookups.clear();
+        textureRateLimitUntil = 0;
+    }
+
     public static URL concatenateURL(URL url, String query) {
         try {
             if (url.getQuery() != null && url.getQuery().length() != 0) {
@@ -296,8 +350,10 @@ public class Hooks {
     }
 
     private static String[] fetchTexturesData(String uuid) throws Exception {
-        URL url = new URL(System.getProperty("minecraft.api.session.host", "https://sessionserver.mojang.com")
-                + "/session/minecraft/profile/" + URLEncoder.encode(uuid, "UTF-8") + "?unsigned=false");
+        ProfileRedirect.awaitDiscovery(3000);
+        String base = ProfileRedirect.sessionBase();
+        if (base == null) base = System.getProperty("minecraft.api.session.host", "https://sessionserver.mojang.com");
+        URL url = new URL(base + "/session/minecraft/profile/" + URLEncoder.encode(uuid, "UTF-8") + "?unsigned=false");
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setRequestMethod("GET");
         conn.setConnectTimeout(5000);

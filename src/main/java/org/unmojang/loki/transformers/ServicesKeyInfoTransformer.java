@@ -27,7 +27,10 @@ public class ServicesKeyInfoTransformer extends LokiTransformer {
                 if (mn.localVariables != null) mn.localVariables.clear();
 
                 InsnList insns = new InsnList();
-                insns.add(new InsnNode(Opcodes.ICONST_1));
+                insns.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                insns.add(new VarInsnNode(Opcodes.ALOAD, 1));
+                insns.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "org/unmojang/loki/hooks/ProfileKeys",
+                        "isPropertyValid", "(Ljava/lang/Object;Ljava/lang/Object;)Z", false));
                 insns.add(new InsnNode(Opcodes.IRETURN));
 
                 mn.instructions.add(insns);

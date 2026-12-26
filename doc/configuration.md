@@ -4,7 +4,7 @@
 
 Loki supports JVM arguments to enable or disable some behaviour.
 
-- Use Authlib-Injector URL instead of `minecraft.api.*.host` parameters
+- Use the Authlib-Injector URL when the agent argument is empty, instead of `minecraft.api.*.host` parameters
   ```
   -DLoki.url=https://drasl.unmojang.org
   ```
@@ -22,6 +22,7 @@ Loki supports JVM arguments to enable or disable some behaviour.
 - Automatically update Loki in place on startup (skipped when offline)
   ```
   -DLoki.auto_update=true
+  -DLoki.update_repository=owner/repository
   ```
 
 - Re-enable chat restrictions
@@ -74,10 +75,25 @@ Loki supports JVM arguments to enable or disable some behaviour.
   -DLoki.username_validation=true
   ```
 
-- Verify signatures on player certificates [^3]
+- Verify profile properties and player certificates (default: true)
   ```
   -DLoki.verify_signatures=true
   ```
+
+## Game server profile discovery
+
+The provider selected by the javaagent argument publishes serverRoutes. On Minecraft 1.7+
+a game server running Loki also advertises its public profile endpoints in the loki object
+of the server list ping. Older clients receive the declaration during login. Only joining
+activates the declaration. Leaving restores the original profile routes and texture domains.
+
+The game server can supply profile property keys. Authentication, join, hasJoined,
+private profile operations and player certificates use the configured provider.
+
+Use `-DLoki.disable_profile_advertise=true` to disable announcements on the server,
+`-DLoki.disable_profile_redirect=true` to ignore them on the client, or
+`-DLoki.strict_texture_domains=true` to keep the configured list when the server
+does not declare texture domains.
 
 ## Prefetched API Metadata
 
@@ -121,4 +137,3 @@ ServicesHost: https://drasl.unmojang.org/services
 
 [^1]: Username-based profile lookups allow for displaying textures on offline mode servers.
 [^2]: This can confirm whether the API server blocks Java connections. This commonly happens when using Cloudflare.  See [troubleshooting](troubleshooting.md#loki-fails-to-connect-to-my-api-server).
-[^3]: This option is **NOT** necessary to ensure the integrity of chat reports made to the API server from clients. It may not be supported on some API servers, and even if it is supported, it may kick [fallback API server](https://github.com/unmojang/drasl/blob/master/doc/configuration.md) players.

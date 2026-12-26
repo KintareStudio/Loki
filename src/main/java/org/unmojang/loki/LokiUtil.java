@@ -295,7 +295,7 @@ public class LokiUtil {
     }
 
     // See configuration.md for information on prefetched metadata
-    private static String decodePrefetchedMetadata() {
+    public static String prefetchedMetadata() {
         String encoded = System.getProperty("authlibinjector.yggdrasil.prefetched");
         if (encoded == null || encoded.length() == 0) {
             encoded = System.getProperty("org.to2mbn.authlibinjector.config.prefetched"); // ancient
@@ -319,12 +319,15 @@ public class LokiUtil {
         keys.append(der);
     }
 
+    static Json.JSONObject serviceOptions;
+
     private static Json.JSONObject initServerMetadata(String jsonText) {
         Json.JSONObject routes = null;
         try {
             Json.JSONObject json = new Json.JSONObject(jsonText);
 
             routes = json.optJSONObject("serverRoutes");
+            serviceOptions = json.optJSONObject("meta");
             Json.JSONObject meta = json.optJSONObject("meta");
             if (meta != null) SERVER_NAME = meta.optString("serverName", "");
 
@@ -333,6 +336,12 @@ public class LokiUtil {
                 for (int i = 0; i < skinDomainsArr.length(); i++) {
                     SERVER_TEXTURE_DOMAINS.add(skinDomainsArr.getString(i));
                 }
+                StringBuilder domains = new StringBuilder();
+                for (String domain : SERVER_TEXTURE_DOMAINS) {
+                    if (domains.length() > 0) domains.append(",");
+                    domains.append(domain);
+                }
+                System.setProperty("Loki.texture_domains", domains.toString());
                 Loki.log.debug("Added texture domains: " + SERVER_TEXTURE_DOMAINS);
             }
 
@@ -358,7 +367,7 @@ public class LokiUtil {
 
     private static void initAuthlibInjectorAPI(String server) {
         String root = canonicalizeUrl(server);
-        String metadata = decodePrefetchedMetadata();
+        String metadata = prefetchedMetadata();
         if (metadata == null && Hooks.OFFLINE_MODE) {
             SERVER_NAME = "Offline";
             if (root.matches("https?://[^/]+/?")) {
@@ -511,6 +520,60 @@ public class LokiUtil {
         }
     }
 
+    private static void appendLegacyHooksToBootstrap(Instrumentation inst) {
+        String[] wanted = {
+                "org/unmojang/loki/hooks/LegacyAnnounce.class",
+                "org/unmojang/loki/util/LegacyStreams.class",
+                "org/unmojang/loki/util/LegacyProtocol.class",
+                "org/unmojang/loki/util/ClassicChannels.class",
+                // Their logger, which depends on nothing but the JDK, so a second copy of it on the
+                // bootstrap path costs a few classes and no behaviour
+                "org/unmojang/loki/util/logger/NilLogger.class",
+                "org/unmojang/loki/util/logger/NilLogImpl.class",
+                "org/unmojang/loki/util/logger/NilLogManager.class",
+                "org/unmojang/loki/util/logger/AdHocLogImpl.class",
+        };
+        try {
+            File agentJar = new File(LokiUtil.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            File tmpJar = File.createTempFile("Loki-legacy", ".jar");
+            tmpJar.deleteOnExit();
+
+            JarInputStream jis = new JarInputStream(new FileInputStream(agentJar));
+            JarOutputStream jos = new JarOutputStream(new FileOutputStream(tmpJar));
+            try {
+                JarEntry entry;
+                while ((entry = jis.getNextJarEntry()) != null) {
+                    String name = entry.getName();
+                    boolean take = false;
+                    for (int i = 0; i < wanted.length; i++) {
+                        // Inner classes come along, and they are named after their outer one
+                        if (name.equals(wanted[i])
+                                || name.startsWith(wanted[i].replace(".class", "$"))) {
+                            take = true;
+                            break;
+                        }
+                    }
+                    if (!take) continue;
+
+                    jos.putNextEntry(new JarEntry(name));
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = jis.read(buffer)) != -1) jos.write(buffer, 0, read);
+                    jos.closeEntry();
+                }
+            } finally {
+                jis.close();
+                jos.close();
+            }
+
+            Method append = Instrumentation.class.getMethod("appendToBootstrapClassLoaderSearch", JarFile.class);
+            append.invoke(inst, new JarFile(tmpJar));
+            Loki.log.debug("Appended the legacy socket hooks to the bootstrap classpath");
+        } catch (Throwable t) {
+            Loki.log.debug("No pre-1.7 announcement on this JVM (" + t + ")");
+        }
+    }
+
     private static void appendHooksToClasspath(Instrumentation inst) {
         try {
             File agentJar = new File(LokiUtil.class.getProtectionDomain().getCodeSource().getLocation().toURI());
@@ -544,13 +607,13 @@ public class LokiUtil {
                 if (jos != null) jos.close();
             }
 
-            // appending to bootstrap class loader seems to only be necessary on Java 9+ and causes IllegalAccessErrors
-            // on Java 8 and below.
             if (JAVA_MAJOR > 8) {
                 try {
                     Method m = Instrumentation.class.getMethod("appendToBootstrapClassLoaderSearch", JarFile.class);
                     m.invoke(inst, new JarFile(tmpJar));
                 } catch (NoSuchMethodException ignored) {}
+            } else if (!Loki.disable_profile_advertise || !Loki.disable_profile_redirect) {
+                appendLegacyHooksToBootstrap(inst);
             }
             hookFutureClassLoaders(inst, tmpJar);
             Loki.log.debug("Appended hooks to classpath");
@@ -623,10 +686,8 @@ public class LokiUtil {
         }
 
         // Authlib-Injector API
-        String authlibInjectorURL = (System.getProperty("Loki.url") != null) // Prioritize Loki.url
-                ? System.getProperty("Loki.url") : (agentArgs != null && agentArgs.length() != 0)
-                ? agentArgs
-                : MANIFEST_ATTRS.get("AuthlibInjectorAPIServer");
+        String authlibInjectorURL = agentArgs != null && agentArgs.length() != 0
+                ? agentArgs : System.getProperty("Loki.url", MANIFEST_ATTRS.get("AuthlibInjectorAPIServer"));
         if (authlibInjectorURL != null && authlibInjectorURL.length() != 0) {
             conditionallySetUserAgent(authlibInjectorURL);
             checkConnectivity(authlibInjectorURL);

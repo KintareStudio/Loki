@@ -11,6 +11,8 @@ public class Loki {
     public static final boolean auto_update = Boolean.getBoolean("Loki.auto_update");
     public static final boolean chat_restrictions =  Boolean.getBoolean("Loki.chat_restrictions");
     public static boolean disable_factory = Boolean.getBoolean("Loki.disable_factory");
+    public static final boolean disable_profile_advertise = Boolean.getBoolean("Loki.disable_profile_advertise");
+    public static final boolean disable_profile_redirect = Boolean.getBoolean("Loki.disable_profile_redirect");
     public static final boolean disable_profile_lookup = Boolean.getBoolean("Loki.disable_profile_lookup");
     public static final boolean enable_patchy =  Boolean.getBoolean("Loki.enable_patchy");
     public static final boolean enable_snooper =  Boolean.getBoolean("Loki.enable_snooper");
@@ -19,7 +21,8 @@ public class Loki {
     public static final boolean modded_capes = Boolean.getBoolean("Loki.modded_capes");
     public static final boolean modify_user_agent = Boolean.getBoolean("Loki.modify_user_agent");
     public static final boolean username_validation = Boolean.getBoolean("Loki.username_validation");
-    public static final boolean verify_signatures = Boolean.getBoolean("Loki.verify_signatures");
+    public static final boolean verify_signatures = Boolean.parseBoolean(System.getProperty(
+            "Loki.enforce_secure_profile", System.getProperty("Loki.verify_signatures", "true")));
 
     public static void premain(String agentArgs, Instrumentation inst) {
         if (auto_update && LokiUpdater.updateAndSwap(agentArgs, inst)) return;
@@ -41,9 +44,23 @@ public class Loki {
         inst.addTransformer(new AppletParameterTransformer()); // Fetch mppass for classic multiplayer
         inst.addTransformer(new DiscoveryServiceTransformer()); // Feed authlib a crafted discovery doc. 26.3+
 
+        String realms = RequestInterceptor.routes.base("pc.realms.minecraft.net");
+        if (realms != null) inst.addTransformer(new RealmsURLTransformer(realms));
+        inst.addTransformer(new NettyBindTransformer());
+        inst.addTransformer(new NettyConnectTransformer());
+        if (!disable_profile_advertise || !disable_profile_redirect) {
+            LokiUtil.addRetransformTransformer(new SocketStreamTransformer(), inst);
+            LokiUtil.retransformClass("java.net.Socket", inst);
+            LokiUtil.retransformClass("java.net.ServerSocket", inst);
+            LokiUtil.addRetransformTransformer(new ChannelTransformer(), inst);
+            LokiUtil.retransformClass("sun.nio.ch.SocketChannelImpl", inst);
+            LokiUtil.retransformClass("sun.nio.ch.ServerSocketChannelImpl", inst);
+        }
+        ServiceTransformers.register(inst, RequestInterceptor.routes, LokiUtil.serviceOptions);
+
         // Textures
         inst.addTransformer(new AllowedDomainTransformer()); // Allowed texture domains. 1.7.6-1.16.5, 1.17-1.19.2, 1.19.3+
-        inst.addTransformer(new SignatureValidTransformer()); // Stub texture signature checks. 1.7.6-1.18.2
+        inst.addTransformer(new SignatureValidTransformer()); // Verify texture signatures. 1.7.6-1.18.2
         inst.addTransformer(new LegacyProfileTransformer()); // MC-52974
         inst.addTransformer(new FetchTexturesByPlayerNameTransformer()); // Fetch textures on offline mode servers
 

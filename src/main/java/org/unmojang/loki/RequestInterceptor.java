@@ -1,6 +1,7 @@
 package org.unmojang.loki;
 
 import org.unmojang.loki.hooks.Hooks;
+import org.unmojang.loki.hooks.ProfileRedirect;
 import org.unmojang.loki.hooks.LauncherHooks;
 import org.unmojang.loki.util.HttpUtil;
 import sun.misc.Unsafe;
@@ -135,6 +136,17 @@ public class RequestInterceptor {
         }
         if (ServerRoutes.DISCOVERY.equals(host) && Discovery.PATH.equals(path)) {
             return Ygglib.FakeURLConnection(originalUrl, originalConn, 200, Discovery.getJson(query).getBytes("UTF-8"));
+        }
+        if (!ProfileRedirect.carriesCredentials(originalConn.getRequestProperty("Authorization"), query)) {
+            URL target = ProfileRedirect.targetFor(originalUrl);
+            if (target != null) {
+                try {
+                    URL primary = routed ? Ygglib.getYggdrasilUrl(originalUrl) : originalUrl;
+                    return new ProfileConnection(originalUrl, primary, target);
+                } catch (IOException e) {
+                    Loki.log.debug("Invalid profile endpoint", e);
+                }
+            }
         }
         if (routed) {
             try {

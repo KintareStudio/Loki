@@ -1,6 +1,7 @@
 package org.unmojang.loki;
 
 import org.unmojang.loki.hooks.Hooks;
+import org.unmojang.loki.hooks.ProfileRedirect;
 import org.unmojang.loki.hooks.LauncherHooks;
 import org.unmojang.loki.util.Base64;
 import org.unmojang.loki.util.HttpUtil;
@@ -53,7 +54,10 @@ public class Ygglib {
 
     private static final HttpUtil.ConnectionFactory ACCOUNT_API = new HttpUtil.ConnectionFactory() {
         public HttpURLConnection open(String pathSuffix) throws Exception {
-            URL url = getYggdrasilUrl(new URL("https://api.mojang.com" + pathSuffix));
+            ProfileRedirect.awaitDiscovery(3000);
+            String base = ProfileRedirect.baseFor("api.mojang.com", pathSuffix);
+            URL url = base != null ? new URL(base + pathSuffix)
+                    : getYggdrasilUrl(new URL("https://api.mojang.com" + pathSuffix));
             URLStreamHandler handler = Hooks.DEFAULT_HANDLERS.get(url.getProtocol());
             return RequestInterceptor.openWithParent(url, handler);
         }
@@ -102,7 +106,9 @@ public class Ygglib {
     public static String getTexturesProperty(String uuid, boolean returnProfileJson) throws Exception {
         try {
             URL textureUrl = new URL("https://sessionserver.mojang.com/session/minecraft/profile/" + URLEncoder.encode(uuid, "UTF-8") + "?unsigned=false");
-            textureUrl = getYggdrasilUrl(textureUrl);
+            ProfileRedirect.awaitDiscovery(3000);
+            String base = ProfileRedirect.sessionBase();
+            textureUrl = base == null ? getYggdrasilUrl(textureUrl) : new URL(base + textureUrl.getFile());
             URLStreamHandler handler = Hooks.DEFAULT_HANDLERS.get(textureUrl.getProtocol());
 
             for (int attempt = 0; ; attempt++) {

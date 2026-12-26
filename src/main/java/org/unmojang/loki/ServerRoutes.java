@@ -18,7 +18,8 @@ final class ServerRoutes {
     private static final String[] HOSTS = {
             "api.mojang.com", "authserver.mojang.com", "sessionserver.mojang.com",
             "api.minecraftservices.com", DISCOVERY, "signaling-afd.franchise.minecraft-services.net",
-            "mcoapi.minecraft.net", "pc.realms.minecraft.net", "www.minecraft.net"
+            "mcoapi.minecraft.net", "pc.realms.minecraft.net", "www.minecraft.net",
+            "textures.minecraft.net", "connect.essential.gg"
     };
 
     // Paths may contain unescaped templates.

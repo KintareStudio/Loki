@@ -3,7 +3,7 @@
     <property environment="env"/>
     <property name="group" value="org.unmojang"/>
     <property name="artifact" value="Loki"/>
-    <property name="version" value="2.7.10"/>
+    <property name="version" value="2.7.11"/>
     <property name="asm.version" value="9.10.1"/>
     <property name="ivy.version" value="2.4.0"/>
 
@@ -200,6 +200,7 @@
         <javac srcdir="src/test/stubs" destdir="${build.dir}/test-stubs"
                fork="true" executable="${java_home}/bin/javac" source="8" target="8"
                encoding="UTF-8" includeantruntime="false" classpathref="test.cp"/>
+        <java classname="org.unmojang.loki.ServerRoutesTest" fork="true" failonerror="true" classpathref="test.cp"/>
         <java classname="org.unmojang.loki.ServiceTransformersTest" fork="true" failonerror="true" classpathref="test.cp"/>
         <java classname="org.unmojang.loki.hooks.EssentialTurnTest" fork="true" failonerror="true" classpathref="test.cp"/>
         <java classname="LegacyStreamsTest" fork="true" failonerror="true" classpathref="test.cp"/>

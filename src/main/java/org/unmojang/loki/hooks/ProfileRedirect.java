@@ -69,7 +69,7 @@ public final class ProfileRedirect {
     private static final String PROP_SESSION = "Loki.profile_redirect.session";
     private static final String PROP_ACCOUNT = "Loki.profile_redirect.account";
     private static final String PROP_SERVICES = "Loki.profile_redirect.services";
-    /** Comma separated. Empty or absent means "allow any texture domain", matching Loki's default. */
+    /** Comma-separated additions to the default Minecraft and Mojang domain rules. */
     public static final String PROP_TEXTURE_DOMAINS = "Loki.texture_domains";
     /** The server advertises its secure profile policy alongside the profile routes. */
     public static final String PROP_ENFORCE = "Loki.profile_redirect.enforce";
@@ -474,38 +474,19 @@ public final class ProfileRedirect {
         System.clearProperty(PROP_ORIGIN);
     }
 
-    /**
-     * Makes the texture allowlist fit the server being played on, until it is left.
-     * <p>
-     * A server that names its texture domains has them added to the client's own. One that names
-     * none is taken to be saying nothing about textures, and the allowlist is stood down for the
-     * duration rather than blocking a CDN it was never going to have heard of. Set
-     * {@code Loki.strict_texture_domains} to keep the client's list enforced regardless, which is
-     * the client's call to make and not the server's: the list is what protects the client.
-     * <p>
-     * None of it applies to a client with no list of its own, which is Loki's default and already
-     * allows anything.
-     */
+    // A server that omits skinDomains cannot grant access to arbitrary hosts.
     private static void applyTextureDomains(List<String> declared) {
         String own = ownTextureDomains();
-        if (own.length() == 0) return; // allowing everything already
-
         if (declared.isEmpty()) {
-            if (Boolean.getBoolean("Loki.strict_texture_domains")) {
-                log.debug("Server declared no texture domains, keeping this client's list");
-                return;
-            }
-            log.debug("Server declared no texture domains, allowing any while on it");
-            System.clearProperty(PROP_TEXTURE_DOMAINS);
+            restoreTextureDomains();
             return;
         }
-
         StringBuilder merged = new StringBuilder(own);
-        for (int i = 0; i < declared.size(); i++) {
-            String domain = declared.get(i);
+        for (String domain : declared) {
             if (!domain.matches("[a-zA-Z0-9.-]+")) continue;
             if (("," + own + ",").indexOf("," + domain + ",") != -1) continue;
-            merged.append(",").append(domain);
+            if (merged.length() > 0) merged.append(",");
+            merged.append(domain);
         }
         System.setProperty(PROP_TEXTURE_DOMAINS, merged.toString());
     }

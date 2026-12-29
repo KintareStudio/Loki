@@ -326,9 +326,9 @@ public class LokiUtil {
         try {
             Json.JSONObject json = new Json.JSONObject(jsonText);
 
-            routes = json.optJSONObject("serverRoutes");
-            serviceOptions = json.optJSONObject("meta");
             Json.JSONObject meta = json.optJSONObject("meta");
+            serviceOptions = meta;
+            routes = ServerRoutes.withExtensions(json.optJSONObject("serverRoutes"), meta);
             if (meta != null) SERVER_NAME = meta.optString("serverName", "");
 
             Json.JSONArray skinDomainsArr = json.optJSONArray("skinDomains");

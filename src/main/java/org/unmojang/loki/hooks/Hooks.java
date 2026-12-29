@@ -161,16 +161,31 @@ public class Hooks {
         }
         if (host.endsWith(".minecraft.net") || host.endsWith(".mojang.com")) return true;
         String domains = System.getProperty(ProfileRedirect.PROP_TEXTURE_DOMAINS, "");
-        if (domains.length() == 0) return true;
         for (String domain : domains.split(",")) {
             if (domain.length() == 0) continue;
-            String suffix = domain.toLowerCase(Locale.ENGLISH);
-            if (suffix.matches("\\*+")) return true;
-            if (suffix.startsWith("*.")) suffix = suffix.substring(1);
-            if (suffix.startsWith(".") ? host.endsWith(suffix)
-                    : host.equals(suffix) || host.endsWith("." + suffix)) return true;
+            String pattern = domain.toLowerCase(Locale.ENGLISH);
+            if (matchesHost(host, pattern.startsWith(".") ? "*" + pattern : pattern)) return true;
         }
         return false;
+    }
+
+    // Match literal domain characters and zero or more characters per star.
+    private static boolean matchesHost(String host, String pattern) {
+        int h = 0, p = 0, star = -1, resume = 0;
+        while (h < host.length()) {
+            if (p < pattern.length() && pattern.charAt(p) == '*') {
+                star = p++;
+                resume = h;
+            } else if (p < pattern.length() && host.charAt(h) == pattern.charAt(p)) {
+                p++;
+                h++;
+            } else if (star >= 0) {
+                p = star + 1;
+                h = ++resume;
+            } else return false;
+        }
+        while (p < pattern.length() && pattern.charAt(p) == '*') p++;
+        return p == pattern.length();
     }
 
     static void clearProfileCaches() {

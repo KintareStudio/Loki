@@ -40,6 +40,19 @@ final class ServerRoutes {
         this.targets = targets;
     }
 
+    // Only the two Kintare-specific hosts are eligible for this extension.
+    // Retain the old locations when reading pre-extension provider documents.
+    static Json.JSONObject withExtensions(Json.JSONObject routes, Json.JSONObject meta) {
+        Json.JSONObject extra = meta == null ? null : meta.optJSONObject("kintareRoutes");
+        if (extra == null) return routes;
+        if (routes == null) routes = new Json.JSONObject();
+        for (String host : new String[]{"textures.minecraft.net", "connect.essential.gg"}) {
+            Object target = extra.opt(host);
+            if (target instanceof String && valid((String) target)) routes.put(host, target);
+        }
+        return routes;
+    }
+
     ServerRoutes(String root, Json.JSONObject routes) {
         targets = new HashMap<String, String>();
         targets.put("api.mojang.com", root + "/api");

@@ -519,8 +519,8 @@ public class ProfileRedirectTest {
         quietAboutSkins.start();
         join("127.0.0.1", quietAboutSkins.port());
         ProfileRedirect.awaitDiscovery(8000L);
-        check("its CDN is not blocked for being unmentioned",
-                Hooks.isAllowedTextureDomain("https://never-heard-of-it.example/tex/1"), null);
+        check("an omitted domain list keeps the client policy",
+                !Hooks.isAllowedTextureDomain("https://never-heard-of-it.example/tex/1"), null);
 
         System.out.println();
         System.out.println("== back to the client's own list on leaving ==");
@@ -533,11 +533,11 @@ public class ProfileRedirectTest {
                 !Hooks.isAllowedTextureDomain("https://cdn-named.example/tex/1"), null);
 
         System.out.println();
-        System.out.println("== a client that would rather keep its list ==");
+        System.out.println("== legacy strict mode stays compatible ==");
         System.setProperty("Loki.strict_texture_domains", "true");
         join("127.0.0.1", quietAboutSkins.port());
         ProfileRedirect.awaitDiscovery(8000L);
-        check("the flag keeps it enforced even where a server said nothing",
+        check("legacy flag leaves the same rules in place",
                 !Hooks.isAllowedTextureDomain("https://never-heard-of-it.example/tex/1"), null);
         System.clearProperty("Loki.strict_texture_domains");
 

@@ -12,6 +12,26 @@ public class ServerRoutesTest {
     }
 
     public static void main(String[] args) throws Exception {
+        Json.JSONObject extra = new Json.JSONObject();
+        extra.put("textures.minecraft.net", "https://cdn.test/storage");
+        extra.put("connect.essential.gg", "//extra.test");
+        extra.put("api.mojang.com", "//untrusted.test");
+        Json.JSONObject meta = new Json.JSONObject();
+        meta.put("kintareRoutes", extra);
+        ServerRoutes extensions = new ServerRoutes("https://api.test/root", ServerRoutes.withExtensions(null, meta));
+        check(extensions, "http://textures.minecraft.net/texture/hash", "https://cdn.test/storage/texture/hash");
+        check(extensions, "wss://connect.essential.gg/v1", "wss://extra.test/v1");
+        check(extensions, "https://api.mojang.com/foo", "https://api.test/root/api/foo");
+        String property = "Loki.texture_domains";
+        System.setProperty(property, "cdn.test,img*.assets.test,.sub.test");
+        for (String host : new String[]{"cdn.test", "img.assets.test", "img23.assets.test", "a.sub.test", "assets.mojang.com"}) {
+            if (!org.unmojang.loki.hooks.Hooks.isAllowedTextureDomain("https://" + host + "/t")) throw new AssertionError(host);
+        }
+        for (String host : new String[]{"img.cdn.test", "sub.test", "img.bad.test"}) {
+            if (org.unmojang.loki.hooks.Hooks.isAllowedTextureDomain("https://" + host + "/t")) throw new AssertionError(host);
+        }
+        System.clearProperty(property);
+        if (org.unmojang.loki.hooks.Hooks.isAllowedTextureDomain("https://unknown.test/t")) throw new AssertionError("missing whitelist");
         Json.JSONObject hosts = new Json.JSONObject();
         hosts.put("sessionserver.mojang.com", "//generic.test");
         hosts.put("sessionserver.mojang.com:443", "//port.test");

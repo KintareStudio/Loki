@@ -90,10 +90,20 @@ activates the declaration. Leaving restores the original profile routes and text
 The game server can supply profile property keys. Authentication, join, hasJoined,
 private profile operations and player certificates use the configured provider.
 
-Use `-DLoki.disable_profile_advertise=true` to disable announcements on the server,
-`-DLoki.disable_profile_redirect=true` to ignore them on the client, or
-`-DLoki.strict_texture_domains=true` to keep the configured list when the server
-does not declare texture domains.
+Use `-DLoki.disable_profile_advertise=true` to disable announcements on the server
+or `-DLoki.disable_profile_redirect=true` to ignore them on the client.
+
+The provider's `skinDomains` rules extend the default `.minecraft.net` and `.mojang.com`
+suffixes. A bare host matches only that host. A leading dot matches subdomains.
+A star matches any sequence of characters. A game server that omits its domain list
+leaves the client's policy in place. The previous `Loki.strict_texture_domains` flag
+is redundant.
+
+Providers can supply `meta.kintareRoutes` for two extra service bases.
+`textures.minecraft.net` gives the base before `/texture/<hash>`, which preserves
+CDN path prefixes for clients that build a URL from a hash. `connect.essential.gg`
+selects the Essential service. Loki also reads the previous `serverRoutes` entries
+for those hosts. The provider comes from the javaagent argument.
 
 ## Prefetched API Metadata
 
